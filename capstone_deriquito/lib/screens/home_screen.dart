@@ -34,12 +34,27 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     loadBooks();
+    loadHistory();
   }
 
   @override
   void dispose() {
     searchController.dispose();
     super.dispose();
+  }
+
+  String dateLabel(DateTime date) {
+    final now = DateTime.now();
+    if (date.year == now.year &&
+        date.month == now.month &&
+        date.day == now.day) {
+      return 'Today';
+    }
+    return '${months[date.month - 1]} ${date.day}';
+  }
+
+  void showMessage(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   Future<void> loadBooks() async {
@@ -126,6 +141,96 @@ class _HomeScreenState extends State<HomeScreen> {
     await loadBooks();
   }
 
+  Future<void> loadHistory() async {
+    try {
+      final url = Uri.https(firebaseHost, 'history.json');
+      final response = await http.get(url);
+      if (!mounted) return;
+
+      if (response.statusCode >= 400 || response.body == 'null') {
+        return;
+      }
+
+      final Map<String, dynamic> data = json.decode(response.body);
+      List<HistoryEntry> loadedHistory = [];
+
+      for (final item in data.entries) {
+        final map = item.value;
+        loadedHistory.add(
+          HistoryEntry(
+            id: item.key,
+            title: map['title'],
+            action: map['action'],
+            time: DateTime.parse(map['time']),
+          ),
+        );
+      }
+
+      loadedHistory.sort((a, b) => b.time.compareTo(a.time));
+
+      setState(() {
+        history = loadedHistory;
+      });
+    } catch (e) {
+      return;
+    }
+  }
+
+  Future<void> addHistory(String title, String action) async {
+    final time = DateTime.now();
+
+    try {
+      final url = Uri.https(firebaseHost, 'history.json');
+      final response = await http.post(
+        url,
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({
+          'title': title,
+          'action': action,
+          'time': time.toIso8601String(),
+        }),
+      );
+      if (!mounted) return;
+
+      if (response.statusCode >= 400) {
+        showMessage('Could not save history. Please try again.');
+        return;
+      }
+
+      final id = json.decode(response.body)['name'];
+
+      setState(() {
+        history.insert(
+          0,
+          HistoryEntry(id: id, title: title, action: action, time: time),
+        );
+      });
+    } catch (e) {
+      if (!mounted) return;
+      showMessage('Could not save history. Please try again.');
+    }
+  }
+
+  Future<void> deleteHistory(HistoryEntry entry) async {
+    try {
+      final url = Uri.https(firebaseHost, 'history/${entry.id}.json');
+      final response = await http.delete(url);
+      if (!mounted) return;
+
+      if (response.statusCode >= 400) {
+        showMessage('Could not delete the history entry. Please try again.');
+        return;
+      }
+
+      setState(() {
+        history.remove(entry);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      showMessage('Could not delete the history entry. Please try again.');
+    }
+  }
+
   Future<bool> saveBookStatus(
     Book book,
     bool isBorrowed,
@@ -142,10 +247,6 @@ class _HomeScreenState extends State<HomeScreen> {
     return response.statusCode < 400;
   }
 
-  void showMessage(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
-
   Future<void> borrowBook(Book book) async {
     final dueDate = DateTime.now().add(const Duration(days: 7));
     final saved = await saveBookStatus(book, true, dueDate);
@@ -159,8 +260,8 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       book.isBorrowed = true;
       book.dueDate = dueDate;
-      history.insert(0, HistoryEntry(title: book.title, action: 'Borrowed'));
     });
+    await addHistory(book.title, 'Borrowed');
   }
 
   Future<void> returnBook(Book book) async {
@@ -175,8 +276,8 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       book.isBorrowed = false;
       book.dueDate = null;
-      history.insert(0, HistoryEntry(title: book.title, action: 'Returned'));
     });
+    await addHistory(book.title, 'Returned');
   }
 
   List<Book> getFilteredBooks() {
@@ -365,7 +466,21 @@ class _HomeScreenState extends State<HomeScreen> {
           for (HistoryEntry entry in history.take(10))
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Text('${entry.action} "${entry.title}" • Today'),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${entry.action} "${entry.title}" • ${dateLabel(entry.time)}',
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 18),
+                    tooltip: 'Delete',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => deleteHistory(entry),
+                  ),
+                ],
+              ),
             ),
         ],
       ),
@@ -457,7 +572,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                       Text(
-                        'Simple local catalog & borrowing ledger',
+                        'Simple catalog & borrowing ledger',
                         style: TextStyle(color: mutedGreen),
                       ),
                     ],
