@@ -299,6 +299,16 @@ class _HomeScreenState extends State<HomeScreen> {
     return result;
   }
 
+  int getBorrowCount(Book book) {
+    int count = 0;
+    for (HistoryEntry entry in history) {
+      if (entry.title == book.title && entry.action == 'Borrowed') {
+        count++;
+      }
+    }
+    return count;
+  }
+
   void resetFilters() {
     setState(() {
       searchController.clear();
@@ -406,6 +416,7 @@ class _HomeScreenState extends State<HomeScreen> {
               Book book = books[index];
               return BookCard(
                 book: book,
+                borrowCount: getBorrowCount(book),
                 onBorrow: () => borrowBook(book),
                 onReturn: () => returnBook(book),
               );
@@ -572,7 +583,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                       Text(
-                        'Simple catalog & borrowing ledger',
+                        'Simple and easy book tracker',
                         style: TextStyle(color: mutedGreen),
                       ),
                     ],

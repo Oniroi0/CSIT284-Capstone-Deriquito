@@ -8,11 +8,13 @@ class BookCard extends StatelessWidget {
   const BookCard({
     super.key,
     required this.book,
+    required this.borrowCount,
     required this.onBorrow,
     required this.onReturn,
   });
  
   final Book book;
+  final int borrowCount;
   final VoidCallback onBorrow;
   final VoidCallback onReturn;
  
@@ -87,7 +89,8 @@ class BookCard extends StatelessWidget {
           Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (context) => BookDetailScreen(book: book),
+              builder: (context) =>
+                  BookDetailScreen(book: book, borrowCount: borrowCount),
             ),
           );
         },
